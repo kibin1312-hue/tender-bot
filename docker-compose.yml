@@ -1,0 +1,49 @@
+version: "3.9"
+
+services:
+  bot:
+    build: .
+    container_name: tender-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://tender:tender@db:5432/tenders
+      # For async sqlalchemy in future: postgresql+asyncpg://...
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./templates:/app/templates:ro
+      - ./logs:/app/logs
+      - kp_data:/tmp/kp
+    command: >
+      sh -c "
+        python -m alembic upgrade head || echo 'alembic not ready or already applied';
+        python main.py
+      "
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: postgres:16-alpine
+    container_name: tender-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tender
+      POSTGRES_PASSWORD: tender
+      POSTGRES_DB: tenders
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tender -d tenders"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+  kp_data:
